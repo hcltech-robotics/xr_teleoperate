@@ -124,8 +124,8 @@ For more information, you can refer to [Official Documentation ](https://support
 # Create a conda environment
 (base) unitree@Host:~$ conda create -n tv python=3.10 pinocchio=3.1.0 numpy=1.26.4 -c conda-forge
 (base) unitree@Host:~$ conda activate tv
-# Clone this repo
-(tv) unitree@Host:~$ git clone https://github.com/unitreerobotics/xr_teleoperate.git
+# Clone this repo (HCLTech fork)
+(tv) unitree@Host:~$ git clone https://github.com/hcltech-robotics/xr_teleoperate.git
 (tv) unitree@Host:~$ cd xr_teleoperate
 # Shallow clone submodule
 (tv) unitree@Host:~/xr_teleoperate$ git submodule update --init --depth 1
@@ -141,40 +141,30 @@ For more information, you can refer to [Official Documentation ](https://support
 # Install televuer submodule
 (tv) unitree@Host:~/xr_teleoperate$ cd teleop/televuer
 (tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ pip install -e .
-
-# Configure SSL certificates for the televuer module so that XR devices (e.g., Pico / Quest / Apple Vision Pro) can securely connect via HTTPS / WebRTC
-# 1. Generate certificate files
-# 1.1 For Pico / Quest XR devices
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout key.pem -out cert.pem
-# 1.2 For Apple Vision Pro
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ openssl genrsa -out rootCA.key 2048
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ openssl req -x509 -new -nodes -key rootCA.key -sha256 -days 365 -out rootCA.pem -subj "/CN=xr-teleoperate"
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ openssl genrsa -out key.pem 2048
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ openssl req -new -key key.pem -out server.csr -subj "/CN=localhost"
-# Create server_ext.cnf file with the following content (IP.2 should match your host IP, e.g., 192.168.123.2. Use ifconfig or similar to check)
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ vim server_ext.cnf
-subjectAltName = @alt_names
-[alt_names]
-DNS.1 = localhost
-IP.1 = 192.168.123.164
-IP.2 = 192.168.123.2
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ openssl x509 -req -in server.csr -CA rootCA.pem -CAkey rootCA.key -CAcreateserial -out cert.pem -days 365 -sha256 -extfile server_ext.cnf
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ ls
-build  cert.pem  key.pem  LICENSE  pyproject.toml  README.md  rootCA.key  rootCA.pem  rootCA.srl  server.csr  server_ext.cnf  src  test
-# Copy rootCA.pem to Apple Vision Pro via AirDrop and install it
-
-# Enable firewall
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ sudo ufw allow 8012
-
-# 2. Configure certificate paths, choose one method
-# 2.1 User config directory (optional)
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ mkdir -p ~/.config/xr_teleoperate/
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ cp cert.pem key.pem ~/.config/xr_teleoperate/
-# 2.2 Environment variables (optional)
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ echo 'export XR_TELEOP_CERT="$HOME/xr_teleoperate/teleop/televuer/cert.pem"' >> ~/.bashrc
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ echo 'export XR_TELEOP_KEY="$HOME/xr_teleoperate/teleop/televuer/key.pem"' >> ~/.bashrc
-(tv) unitree@Host:~/xr_teleoperate/teleop/televuer$ source ~/.bashrc
 ```
+
+**Configure SSL certificates.** XR devices only run WebXR in a secure context, so
+the televuer server (`https://<HOST_IP>:8012`) needs a TLS certificate. Instead of
+the manual `openssl` steps, just run our one-shot script — it generates a
+self-signed cert with this host's LAN IP baked in and writes it to
+`~/.config/xr_teleoperate/`, where televuer discovers it automatically (no env
+vars, no copying):
+
+```bash
+(tv) unitree@Host:~/xr_teleoperate$ ./scripts/gen_cert.sh
+# optional: pass any extra IPs / hostnames to include in the certificate
+(tv) unitree@Host:~/xr_teleoperate$ ./scripts/gen_cert.sh 192.168.123.2
+
+# open the WebXR port if the firewall (ufw) is enabled
+(tv) unitree@Host:~/xr_teleoperate$ sudo ufw allow 8012
+```
+
+> **Meta Quest 3:** the first time you open `https://<HOST_IP>:8012` the browser
+> shows a one-time "connection not secure" warning — tap **Advanced → Proceed**.
+> That is expected for a self-signed cert.
+>
+> **Apple Vision Pro** needs a trusted root CA installed on the headset instead;
+> that flow is not covered by this script — see the [upstream README](https://github.com/unitreerobotics/xr_teleoperate) if you use one.
 
 
 
